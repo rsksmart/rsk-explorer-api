@@ -34,10 +34,12 @@ export function decodeNftTransfers ({
   transactionHash,
   timestamp,
   topics = [],
-  data
+  data,
+  isDelegatedEmitter
 }) {
   const [topic0] = topics
-  if (topics.length !== 4) return []
+  // a delegated account is not a token contract, whatever its delegate emits
+  if (isDelegatedEmitter || topics.length !== 4) return []
   const fact = {
     eventId,
     blockNumber,

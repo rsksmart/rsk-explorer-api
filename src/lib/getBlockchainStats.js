@@ -1,17 +1,17 @@
 import getCirculatingSupply from '../api/lib/getCirculatingSupply'
 import getActiveAccounts from '../api/lib/getActiveAccounts'
-import { Contract, getRskReleaseByBlockNumber, RSK_RELEASES } from '@rsksmart/rsk-contract-parser'
+import { Contract, getRskReleaseByBlockNumber } from '@rsksmart/rsk-contract-parser'
 import { serialize } from './utils'
 import { nativeContracts } from './NativeContracts'
+import { bitcoinNetworks } from './types'
 import nod3 from './nod3Connect'
 const bridgeAddress = nativeContracts.bridge
 
-async function getLockingCap (blockNumber, network) {
-  // bridge.getLockingCap() is supported starting from papyrus release
-  const isSupportedMethod = blockNumber >= RSK_RELEASES[network].find(r => r.name === 'papyrus').height
-  if (!isSupportedMethod) return null
-
+export async function getLockingCap (blockNumber, network) {
   const { abi: bridgeAbi } = getRskReleaseByBlockNumber(blockNumber, network)
+  // The Bridge has getLockingCap from the papyrus release on; earlier ABIs lack it
+  const isSupportedMethod = bridgeAbi.some(({ type, name }) => type === 'function' && name === 'getLockingCap')
+  if (!isSupportedMethod) return null
 
   const bridge = new Contract(bridgeAbi, { address: bridgeAddress, nod3 })
 
@@ -20,7 +20,7 @@ async function getLockingCap (blockNumber, network) {
 
 export async function getBlockchainStats ({ bitcoinNetwork, blockHash, blockNumber }) {
   if (!blockHash) throw new Error(`Missing blockhash. blockHash: ${blockHash}`)
-  if (!['mainnet', 'testnet'].includes(bitcoinNetwork)) throw new Error(`bitcoinNetwork: ${bitcoinNetwork} is not supported`)
+  if (!Object.values(bitcoinNetworks).includes(bitcoinNetwork)) throw new Error(`bitcoinNetwork: ${bitcoinNetwork} is not supported`)
 
   const circulating = await getCirculatingSupply({ bridge: bridgeAddress })
   const activeAccounts = await getActiveAccounts()
