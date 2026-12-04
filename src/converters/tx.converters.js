@@ -22,7 +22,12 @@ function rawTxToEntity ({
   txId,
   datetime,
   date,
-  gasUsed
+  gasUsed,
+  chainId,
+  maxFeePerGas,
+  maxPriorityFeePerGas,
+  yParity,
+  accessList
 }) {
   return {
     hash,
@@ -48,7 +53,12 @@ function rawTxToEntity ({
     txId,
     datetime,
     date,
-    gasUsed
+    gasUsed,
+    chainId,
+    maxFeePerGas,
+    maxPriorityFeePerGas,
+    yParity,
+    accessList: JSON.stringify(accessList)
   }
 }
 
@@ -108,13 +118,38 @@ function transactionEntityToRaw ({
   return txToReturn
 }
 
-function rawReceiptToEntity (data) {
-  const receiptEntity = {
-    ...data,
-    logs: JSON.stringify(data.logs)
+function rawReceiptToEntity ({
+  transactionHash,
+  contractAddress,
+  logsBloom,
+  cumulativeGasUsed,
+  effectiveGasPrice,
+  blockHash,
+  logs,
+  blockNumber,
+  gasUsed,
+  to,
+  from,
+  type,
+  status,
+  transactionIndex
+}) {
+  return {
+    transactionHash,
+    contractAddress,
+    logsBloom,
+    cumulativeGasUsed,
+    effectiveGasPrice,
+    blockHash,
+    logs: JSON.stringify(logs),
+    blockNumber,
+    gasUsed,
+    to,
+    from,
+    type,
+    status,
+    transactionIndex
   }
-
-  return receiptEntity
 }
 
 export {
