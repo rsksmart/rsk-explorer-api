@@ -24,6 +24,7 @@ function rawBlockToEntity ({
   hashForMergedMining,
   paidFees,
   cumulativeDifficulty,
+  baseFeePerGas,
   _received
 }) {
   return {
@@ -52,6 +53,7 @@ function rawBlockToEntity ({
     hashForMergedMining,
     paidFees,
     cumulativeDifficulty,
+    baseFeePerGas,
     received: _received
   }
 }
