@@ -58,7 +58,7 @@ function rawTxToEntity ({
     maxFeePerGas,
     maxPriorityFeePerGas,
     yParity,
-    accessList: JSON.stringify(accessList)
+    accessList: accessList && JSON.stringify(accessList)
   }
 }
 
@@ -86,7 +86,12 @@ function transactionEntityToRaw ({
   txId,
   datetime,
   date,
-  gasUsed
+  gasUsed,
+  chainId,
+  maxFeePerGas,
+  maxPriorityFeePerGas,
+  yParity,
+  accessList
 }) {
   const txToReturn = {
     hash,
@@ -112,7 +117,12 @@ function transactionEntityToRaw ({
     txId,
     datetime,
     date,
-    gasUsed
+    gasUsed,
+    chainId,
+    maxFeePerGas,
+    maxPriorityFeePerGas,
+    yParity,
+    accessList: accessList && JSON.parse(accessList)
   }
 
   return txToReturn

@@ -84,6 +84,7 @@ function blockEntityToRaw ({
   hashForMergedMining,
   paidFees,
   cumulativeDifficulty,
+  baseFeePerGas,
   received
 }) {
   return {
@@ -112,6 +113,7 @@ function blockEntityToRaw ({
     hashForMergedMining,
     paidFees,
     cumulativeDifficulty,
+    baseFeePerGas,
     _received: Number(received)
   }
 }

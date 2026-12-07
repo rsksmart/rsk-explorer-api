@@ -1,5 +1,6 @@
 import { expect } from 'chai'
-import { rawTxToEntity, rawReceiptToEntity } from '../../src/converters/tx.converters'
+import { rawTxToEntity, transactionEntityToRaw, rawReceiptToEntity } from '../../src/converters/tx.converters'
+import { asStoredRow } from './utils/asStoredRow'
 
 const txHash = `0x${'aa'.repeat(32)}`
 const account = `0x${'11'.repeat(20)}`
@@ -27,6 +28,22 @@ const typedTx = {
   maxPriorityFeePerGas: '0x3b9ac9ff',
   yParity: '0x1',
   accessList: [{ address: account, storageKeys: [`0x${'00'.repeat(31)}01`] }]
+}
+
+const accessListTx = {
+  ...legacyTx,
+  type: '0x1',
+  v: '0x0',
+  chainId: '0x21',
+  yParity: '0x0',
+  accessList: typedTx.accessList
+}
+
+const setCodeTx = {
+  ...typedTx,
+  type: '0x4',
+  accessList: [],
+  authorizationList: [{ chainId: '0x21', address: account, nonce: '0x0', yParity: '0x0', r: '0x01', s: '0x02' }]
 }
 
 const nodeReceipt = {
@@ -60,6 +77,25 @@ describe('tx.converters', () => {
         accessList: JSON.stringify(typedTx.accessList)
       })
       for (const field of typedFields) expect(legacy[field], field).to.equal(undefined)
+    })
+  })
+
+  describe('transactionEntityToRaw', () => {
+    for (const nodeTx of [legacyTx, accessListTx, typedTx, setCodeTx]) {
+      it(`gives back a saved type ${nodeTx.type} transaction's typed fields as the node returned them, null where the node has none`, () => {
+        const read = transactionEntityToRaw(asStoredRow(rawTxToEntity(nodeTx)))
+
+        for (const field of typedFields) expect(read[field], field).to.deep.equal(field in nodeTx ? nodeTx[field] : null)
+      })
+    }
+
+    it('saves a legacy transaction read back from the database with no access list, not the text null', () => {
+      const reread = transactionEntityToRaw(asStoredRow(rawTxToEntity(legacyTx)))
+      expect(asStoredRow(rawTxToEntity(reread)).accessList).to.equal(null)
+    })
+
+    it('leaves accessList out of a row read without it, as a legacy API fields projection does', () => {
+      expect(transactionEntityToRaw({ hash: txHash }).accessList).to.equal(undefined)
     })
   })
 
