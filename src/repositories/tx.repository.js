@@ -24,6 +24,9 @@ export function getTxRepository (prismaClient) {
 
       transactionQueries.push(prismaClient.transaction.create({ data: rawTxToEntity(tx) }))
       transactionQueries.push(prismaClient.receipt.create({ data: rawReceiptToEntity(tx.receipt) }))
+      if (tx.authorizations.length) {
+        transactionQueries.push(prismaClient.transaction_authorization.createMany({ data: tx.authorizations }))
+      }
 
       return transactionQueries
     },

@@ -15,9 +15,10 @@ export class Tx extends BcThing {
    * @param {number} timestamp The transaction timestamp
    * @param {Object} options The options object
    * @param {Addresses} options.addresses The Addresses instance
+   * @param {Object[]} options.authorizations This transaction's authorization rows
    */
-  constructor (hash, timestamp, { addresses, txData, blockTrace, blockData, traceData, nod3, initConfig, notTrace, receipt, log } = {}) {
-    if (!hash || !timestamp) throw new Error(`Tx, missing arguments`)
+  constructor (hash, timestamp, { addresses, txData, blockTrace, blockData, traceData, nod3, initConfig, notTrace, receipt, log, authorizations } = {}) {
+    if (!hash || !timestamp || !authorizations) throw new Error(`Tx, missing arguments`)
     super({ nod3, initConfig, log })
     if (!this.isTxOrBlockHash(hash)) throw new Error(`Tx, ${hash} is not a tx hash`)
     this.hash = hash
@@ -26,6 +27,7 @@ export class Tx extends BcThing {
     this.receipt = receipt
     this.toAddress = undefined
     this.blockData = blockData
+    this.authorizations = authorizations
     if (blockTrace) traceData = getTraceDataFromBlock(hash, blockTrace)
     addresses = addresses || new Addresses({ nod3, initConfig })
     this.addresses = addresses
@@ -46,6 +48,10 @@ export class Tx extends BcThing {
       let addressOptions = this.addressOptions()
       await this.setToAddress(tx)
       this.addresses.add(tx.from, addressOptions)
+      tx.authorizations = this.authorizations
+      for (const { authority } of tx.authorizations) {
+        if (authority) this.addresses.add(authority, addressOptions)
+      }
 
       // scrape contract addresses created by EOAs
       let { contractAddress } = tx.receipt
@@ -149,6 +155,7 @@ export class Tx extends BcThing {
   getTxReceipt (txHash) {
     return this.nod3.eth.getTransactionReceipt(txHash)
   }
+
   txFormat (tx, events) {
     let type = txTypes.default
     const receipt = tx.receipt || {}

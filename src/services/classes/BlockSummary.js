@@ -1,5 +1,6 @@
 import { BcThing } from './BcThing'
 import Tx from './Tx'
+import { fetchAuthorizations } from './BlockAuthorizations'
 import BlockTrace from './BlockTrace'
 import { BlockAddresses } from './BlockAddresses'
 import { isBlockHash } from '../../lib/utils'
@@ -74,10 +75,11 @@ export class BlockSummary extends BcThing {
         receipts.push(...(await nod3.batchRequest(txChunk.map(hash => ['eth.getTransactionReceipt', hash]))))
       }
 
+      const authorizationsByTx = await fetchAuthorizations(txs, blockData, nod3)
       return transactions.map(hash => {
         let txData = txs.find(tx => tx.hash === hash)
         let receipt = receipts.find(re => re.transactionHash === hash)
-        return new Tx(hash, timestamp, { txData, receipt, blockTrace, blockData, addresses, nod3, initConfig })
+        return new Tx(hash, timestamp, { txData, receipt, blockTrace, blockData, addresses, authorizations: authorizationsByTx.get(hash), nod3, initConfig })
       })
     } catch (err) {
       return Promise.reject(err)
