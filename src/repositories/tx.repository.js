@@ -30,6 +30,12 @@ export function getTxRepository (prismaClient) {
 
       return transactionQueries
     },
+    findAuthorizations (transactionHashes) {
+      return prismaClient.transaction_authorization.findMany({
+        where: { transactionHash: { in: transactionHashes } },
+        orderBy: [{ transactionIndex: 'asc' }, { index: 'asc' }]
+      })
+    },
     async getTransactionsCount () {
       const aggregationResult = await prismaClient.bo_number_transactions_daily_aggregated.aggregate({
         _sum: { numberOfTransactions: true }

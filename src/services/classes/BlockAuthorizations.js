@@ -7,13 +7,15 @@ const GAS_PER_AUTHORIZATION = 25000
  * The RSKIP-545 authorization tuples of a block's transactions, as transaction_authorization rows.
  * @param {Object[]} txs The block's transactions as the node returns them
  * @param {Object} block The block, with its number and gas limit
+ * @param {BlockAddresses} addresses The block's addresses: each recovered authority joins them, and its code at the block is read through them once
  * @returns {Promise<Map<string, Object[]>>} Each tx hash to its rows
  */
-export async function fetchAuthorizations (txs, block, nod3) {
+export async function fetchAuthorizations (txs, block, addresses) {
   const rowsByTx = new Map(txs.map(tx => [tx.hash, authorizationRows(tx, block)]))
-  const rows = [...rowsByTx.values()].flat()
-  const codes = await codesAtBlock(authoritiesOf(rows), block.number, nod3)
-  for (const row of rows) row.authorityCode = row.authority ? codes.get(row.authority) : null
+  for (const row of [...rowsByTx.values()].flat()) {
+    // The address cache holds an empty or all-zero code as null; the row stores it as 0x
+    row.authorityCode = row.authority ? (await addresses.add(row.authority).getCode()) || '0x' : null
+  }
   return rowsByTx
 }
 
@@ -41,15 +43,4 @@ function checkFitsGasLimit (authorizationList, hash, { number, gasLimit }) {
   if (authorizationList.length > allowed) {
     throw new Error(`Tx ${hash} has ${authorizationList.length} authorizations, more than the ${allowed} the gas limit of block ${number} allows`)
   }
-}
-
-function authoritiesOf (rows) {
-  return [...new Set(rows.map(row => row.authority).filter(Boolean))]
-}
-
-// As the node returns it: a cleared delegation reads 0x
-async function codesAtBlock (addresses, blockNumber, nod3) {
-  const codes = new Map()
-  for (const address of addresses) codes.set(address, await nod3.eth.getCode(address, blockNumber))
-  return codes
 }

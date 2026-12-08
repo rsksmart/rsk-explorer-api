@@ -80,14 +80,13 @@ describe('# Tx touching a delegated account', function () {
     expect(saved.txType).to.equal('normal')
   })
 
-  it('keeps its authorization rows and adds their recovered authorities to the block\'s addresses', async () => {
+  it('keeps its authorization rows in the tx it returns', async () => {
     const rows = [authorizationRow(0, delegated), authorizationRow(1, null)]
-    const { tx, addresses } = setup({ 7: delegationCode }, [], plainAccount, null, rows)
+    const { tx } = setup({ 7: delegationCode }, [], plainAccount, null, rows)
 
     const { tx: saved } = await tx.fetch()
 
     expect(saved.authorizations).to.deep.equal(rows)
-    expect(addresses.list().map(({ address }) => address).sort()).to.deep.equal([delegated, plainAccount, sender].sort())
   })
 
   it('labels a deployment tx contract deploy', async () => {

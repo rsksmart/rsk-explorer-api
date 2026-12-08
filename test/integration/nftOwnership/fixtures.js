@@ -131,7 +131,8 @@ export function blockData (number, tag, logs, { firstLogIndex = 0 } = {}) {
     receipt,
     txType: 'normal',
     txId: getEventId({ blockNumber: number, transactionIndex: 0, blockHash: hash }),
-    gasUsed: 21000
+    gasUsed: 21000,
+    authorizations: []
   }
   const events = logs.map((log, i) => {
     const logIndex = firstLogIndex + i

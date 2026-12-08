@@ -49,9 +49,6 @@ export class Tx extends BcThing {
       await this.setToAddress(tx)
       this.addresses.add(tx.from, addressOptions)
       tx.authorizations = this.authorizations
-      for (const { authority } of tx.authorizations) {
-        if (authority) this.addresses.add(authority, addressOptions)
-      }
 
       // scrape contract addresses created by EOAs
       let { contractAddress } = tx.receipt
