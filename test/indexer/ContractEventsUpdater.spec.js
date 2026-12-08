@@ -18,7 +18,7 @@ const makeFakePrismaClient = () => ({
 
 describe('ContractEventsUpdater', () => {
   describe('findNftTransferEmitters', () => {
-    it('asks for the emitters of four-topic Transfer, TransferSingle and TransferBatch logs, never of three-topic Transfer', async () => {
+    it('asks for the contract emitters of four-topic Transfer, TransferSingle and TransferBatch logs, never of three-topic Transfer', async () => {
       const prismaClient = makeFakePrismaClient()
       prismaClient.event.groupBy.resolves([
         { address: '0xb8ef8a681c00d41cc0ca6e64b7415b020a6a206a' },
@@ -35,7 +35,10 @@ describe('ContractEventsUpdater', () => {
           OR: [
             { topic0: TRANSFER_TOPIC0, topic3: { not: null } },
             { topic0: { in: [TRANSFER_SINGLE_TOPIC0, TRANSFER_BATCH_TOPIC0] } }
-          ]
+          ],
+          address_event_addressToaddress: {
+            OR: [{ type: 'contract' }, { contract_contract_addressToaddress: { isNot: null } }]
+          }
         },
         orderBy: { address: 'asc' }
       })

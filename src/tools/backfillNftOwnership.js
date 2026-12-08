@@ -1,6 +1,6 @@
 import { prismaClient as defaultPrismaClient } from '../lib/prismaClient'
 import { nftRepository, tokenStateRepository, configRepository } from '../repositories'
-import { TRANSFER_TOPIC, TRANSFER_SINGLE_TOPIC, TRANSFER_BATCH_TOPIC, NFT_STANDARDS } from '../lib/nftTransfers'
+import { STORED_NFT_TRANSFERS_OF_CONTRACTS, NFT_STANDARDS } from '../lib/nftTransfers'
 import nod3 from '../lib/nod3Connect'
 import { TokenState } from '../services/classes/TokenState'
 import { EXPLORER_INITIAL_CONFIG_ID } from '../lib/defaultConfig'
@@ -12,12 +12,6 @@ const toolName = process.argv[1].split('/').pop()
 const READ_COMMITTED = { isolationLevel: 'ReadCommitted' }
 const RACED_WRITE_ERRORS = ['P2002', 'P2003', 'P2025']
 const WRITE_ATTEMPTS = 3
-const NFT_TRANSFER_EVENTS = {
-  OR: [
-    { topic0: TRANSFER_TOPIC, topic3: { not: null } },
-    { topic0: { in: [TRANSFER_SINGLE_TOPIC, TRANSFER_BATCH_TOPIC] } }
-  ]
-}
 const EVENT_FIELDS = {
   eventId: true,
   address: true,
@@ -110,7 +104,7 @@ export async function backfillTransfers ({
   await eachChunk({ prismaClient, fromBlock, toBlock, chunkBlocks, onChunkDone }, async blocks => {
     report.blocksRead += blocks.length
     const events = await prismaClient.event.findMany({
-      where: { blockHash: { in: blocks.map(block => block.hash) }, ...NFT_TRANSFER_EVENTS },
+      where: { blockHash: { in: blocks.map(block => block.hash) }, ...STORED_NFT_TRANSFERS_OF_CONTRACTS },
       select: EVENT_FIELDS,
       orderBy: { eventId: 'asc' }
     })
