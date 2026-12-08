@@ -46,6 +46,8 @@ export const erc1155Batch = (contract, from, to, tokenIds, quantities) => ({
   data: defaultAbiCoder.encode(['uint256[]', 'uint256[]'], [tokenIds, quantities]),
   args: [OPERATOR, from, to, tokenIds.map(String), quantities.map(String)]
 })
+// The indexer stores a delegated account's log undecoded, and the account with no contract row
+export const fromDelegatedAccount = log => ({ ...log, kind: 'delegated', args: undefined })
 
 export const tokenStateAt = (contract, number) => ({
   contract,
@@ -149,6 +151,7 @@ export function blockData (number, tag, logs, { firstLogIndex = 0 } = {}) {
       transactionIndex: 0,
       timestamp,
       txStatus: '0x1',
+      isDelegatedEmitter: log.kind === 'delegated',
       _addresses: []
     }
   })
@@ -157,10 +160,11 @@ export function blockData (number, tag, logs, { firstLogIndex = 0 } = {}) {
     ...logs.map(log => log.contract),
     ...logs.flatMap(log => log.topics.slice(1).map(topic => `0x${topic.slice(-40)}`))
   ])
+  const contracts = new Set(logs.filter(log => log.kind !== 'delegated').map(log => log.contract))
   const addresses = [...allAddresses].map(address => ({
     address,
     isNative: false,
-    type: 'account',
+    type: contracts.has(address) ? 'contract' : 'account',
     name: null,
     balance: '0x0',
     blockNumber: number

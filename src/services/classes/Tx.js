@@ -51,8 +51,8 @@ export class Tx extends BcThing {
       let { contractAddress } = tx.receipt
       if (contractAddress) this.addresses.add(contractAddress, addressOptions)
 
-      tx = this.txFormat(tx)
       let { events, contracts } = await this.decodeLogsAndAddresses(tx, addressOptions)
+      tx = this.txFormat(tx, events)
       let { logs } = tx.receipt
       if (logs.length !== events.length) {
         throw new Error(`Error decoding events ${hash}`)
@@ -149,11 +149,14 @@ export class Tx extends BcThing {
   getTxReceipt (txHash) {
     return this.nod3.eth.getTransactionReceipt(txHash)
   }
-  txFormat (tx) {
+  txFormat (tx, events) {
     let type = txTypes.default
     const receipt = tx.receipt || {}
     let { toAddress } = this
-    if (toAddress && toAddress.isContract()) type = txTypes.call
+    // a log the recipient emitted as a delegated account proves its delegate's code ran in this tx
+    const recipientIsDelegated = !!toAddress && (toAddress.isDelegated() ||
+      events.some(event => event.isDelegatedEmitter && event.address === toAddress.address))
+    if (toAddress && (toAddress.isContract() || recipientIsDelegated)) type = txTypes.call
     let nativeType = txTypes[getNativeContractName(tx.to)]
     if (nativeType) type = nativeType
     if (this.isAddress(receipt.contractAddress)) type = txTypes.contract
@@ -191,19 +194,25 @@ export class Tx extends BcThing {
         let { address } = log
         let Addr = this.addresses.add(address, addressOptions)
         let contract = await Addr.getContract()
+        let isDelegated = Addr.isDelegated()
 
         /* When a contract logs an event in the same block that self-destructs,
           the contract has no code in that block.
+          Likewise, an account whose delegation is cleared in this block holds delegation code only before it.
         */
-        if (!contract) {
+        if (!contract && !isDelegated) {
           let { block } = addressOptions
           let { number } = block
           let newAddress = this.addresses.createAddress(address, { block: number - 1 })
           contract = await newAddress.getContract()
+          isDelegated = newAddress.isDelegated()
           newAddress = undefined
         }
 
-        if (!contract) {
+        if (isDelegated) {
+          events[index] = formatEvent(log, tx)
+          events[index].isDelegatedEmitter = true
+        } else if (!contract) {
           this.log.error(`Missing contract for: ${address}`)
           this.log.trace(JSON.stringify(log))
           // add log as event

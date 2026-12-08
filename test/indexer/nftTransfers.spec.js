@@ -81,6 +81,12 @@ describe('decodeNftTransfers', () => {
     expect(fact.value).to.equal(max)
   })
 
+  it('returns no fact for a Transfer emitted by a delegated account', () => {
+    const topics = [TRANSFER_TOPIC, padTo32Bytes(from), padTo32Bytes(to), padTo32Bytes('0a')]
+
+    expect(decodeNftTransfers({ ...log(topics), isDelegatedEmitter: true })).to.deep.equal([])
+  })
+
   it('returns no fact for undecodable ERC-1155 data or a log with the wrong topic count', () => {
     expect(decodeNftTransfers(log([TRANSFER_SINGLE_TOPIC, padTo32Bytes(from), padTo32Bytes(from), padTo32Bytes(to)], '0x1234')).length).to.equal(0)
     expect(decodeNftTransfers(log(

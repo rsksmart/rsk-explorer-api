@@ -2,7 +2,7 @@ import { BcThing } from './BcThing'
 import { isBlockObject, isNullData, isAddress, isValidBlockNumber } from '../../lib/utils'
 import { fields, addrTypes } from '../../lib/types'
 import Contract from './Contract'
-import { BcSearch } from '@rsksmart/rsk-contract-parser'
+import { BcSearch, delegateOf } from '@rsksmart/rsk-contract-parser'
 import { createTxObject } from './Tx'
 import { InternalTx, checkInternalTransactionData } from './InternalTx'
 import { isZeroAddress } from '@rsksmart/rsk-utils'
@@ -94,9 +94,9 @@ export class Address extends BcThing {
         this.setData({ balance, blockNumber })
       }
 
-      let code = await this.getCode()
-      this.saveCode()
-      if (code) {
+      await this.getCode()
+      if (this.isContract()) {
+        this.saveCode()
         // get contract info
         let deployedCode = await this.getStoredDeployedCode()
         if (!deployedCode) {
@@ -209,12 +209,20 @@ export class Address extends BcThing {
     }
   }
 
+  codeAtBlock () {
+    const { address, blockCode } = this
+    if (blockCode === undefined) throw new Error(`Run getCode first ${address}`)
+    return blockCode
+  }
+
   isContract () {
-    let { address, blockCode } = this
-    if (undefined === blockCode) {
-      throw new Error(`Run getCode first ${address}`)
-    }
-    return !!blockCode
+    const code = this.codeAtBlock()
+    return !!code && !delegateOf(code)
+  }
+
+  // An account whose code is an RSKIP-545 delegation indicator runs its delegate's code but stays an account
+  isDelegated () {
+    return !!delegateOf(this.codeAtBlock())
   }
 
   /**
