@@ -78,10 +78,11 @@ export class BlockSummary extends BcThing {
       }
 
       const authorizationsByTx = await fetchAuthorizations(txs, blockData, addresses)
+      const blockAuthorities = new Set([...authorizationsByTx.values()].flat().map(row => row.authority).filter(Boolean))
       return transactions.map(hash => {
         let txData = txs.find(tx => tx.hash === hash)
         let receipt = receipts.find(re => re.transactionHash === hash)
-        return new Tx(hash, timestamp, { txData, receipt, blockTrace, blockData, addresses, authorizations: authorizationsByTx.get(hash), nod3, initConfig })
+        return new Tx(hash, timestamp, { txData, receipt, blockTrace, blockData, addresses, authorizations: authorizationsByTx.get(hash), blockAuthorities, nod3, initConfig })
       })
     } catch (err) {
       return Promise.reject(err)

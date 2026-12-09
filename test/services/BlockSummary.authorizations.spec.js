@@ -33,6 +33,17 @@ describe('# BlockSummary creating its txs', function () {
     expect(created.map(tx => tx.authorizations.map(row => row.transactionHash))).to.deep.equal([[], [hashes[1]]])
   })
 
+  it('gives every tx the authorities recovered from the block\'s tuples, without the unrecoverable ones', async () => {
+    const unrecoverable = { ...tuple, s: `0x${'f'.repeat(64)}` }
+    const blockTxs = { ...txs, [hashes[1]]: { ...txs[hashes[1]], authorizationList: [tuple, unrecoverable] } }
+    const batchRequest = async commands => commands.map(([method, hash]) => method === 'eth.getTransactionByHash' ? blockTxs[hash] : { transactionHash: hash })
+    const summary = new BlockSummary(block.number, { nod3: { ...nod3, batchRequest }, initConfig })
+
+    const created = await summary.createTxs(block, new BlockAddresses(block, { nod3, initConfig }))
+
+    expect(created.map(tx => [...tx.blockAuthorities])).to.deep.equal([[authority.address], [authority.address]])
+  })
+
   it('adds each recovered authority to the block\'s own addresses, the ones it saves', async () => {
     sinon.stub(summaryRepository, 'find').resolves([])
     const summary = new BlockSummary(block.number, { nod3, initConfig })
