@@ -5,7 +5,7 @@ const GAS_PER_AUTHORIZATION = 25000
 
 /**
  * The RSKIP-545 authorization tuples of a block's transactions, as transaction_authorization rows.
- * @param {Object[]} txs The block's transactions as the node returns them
+ * @param {Object[]} txs The block's transactions
  * @param {Object} block The block, with its number and gas limit
  * @param {BlockAddresses} addresses The block's addresses: each recovered authority joins them, and its code at the block is read through them once
  * @returns {Promise<Map<string, Object[]>>} Each tx hash to its rows
@@ -32,7 +32,8 @@ function authorizationRows ({ hash, transactionIndex, authorizationList = [] }, 
     yParity,
     r,
     s,
-    authority: recoverAuthority({ chainId, address, nonce, yParity, r, s })
+    authority: recoverAuthority({ chainId, address, nonce, yParity, r, s }),
+    status: null
   }))
 }
 

@@ -14,5 +14,6 @@ export const authorizationRow = ({ hash, blockNumber, transactionIndex }, index,
   r: '0x1',
   s: '0x1',
   authority,
-  authorityCode: authority && `0xef0100${DELEGATE.slice(2)}`
+  authorityCode: authority && `0xef0100${DELEGATE.slice(2)}`,
+  status: null
 })

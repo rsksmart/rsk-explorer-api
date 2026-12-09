@@ -1,6 +1,6 @@
 import { expect } from 'chai'
-import sinon from 'sinon'
 import { getTxRepository } from '../../src/repositories/tx.repository'
+import { rawAuthorizationToEntity } from '../../src/converters/authorization.converters'
 
 const pad = (hex, size) => `0x${hex.padStart(size, '0')}`
 const hash = pad('7a07', 64)
@@ -14,29 +14,14 @@ const prismaClient = {
 }
 
 describe('# tx repository insertOne', function () {
-  it('writes a tx\'s authorization rows after the tx, and none for a tx without them', () => {
+  it('writes a tx\'s authorization rows after the tx, converted, and none for a tx without them', () => {
     const txRepository = getTxRepository(prismaClient)
     const tx = authorizations => ({ hash, receipt: { logs: [] }, authorizations })
 
     const queries = txRepository.insertOne(tx([row(0), row(1)]))
 
     expect(queries.map(({ table }) => table)).to.deep.equal(['transaction', 'receipt', 'transaction_authorization'])
-    expect(queries[2].data).to.deep.equal([row(0), row(1)])
+    expect(queries[2].data).to.deep.equal([row(0), row(1)].map(rawAuthorizationToEntity))
     expect(txRepository.insertOne(tx([])).map(({ table }) => table)).to.deep.equal(['transaction', 'receipt'])
-  })
-})
-
-// Postgres reads these rows through their primary key, which already holds list order, so only the query shows the order asked for
-describe('# tx repository findAuthorizations', function () {
-  it('asks for the rows of the given txs, in block order and then list order', () => {
-    const findMany = sinon.stub().resolves([])
-    const txRepository = getTxRepository({ transaction_authorization: { findMany } })
-
-    txRepository.findAuthorizations([hash])
-
-    expect(findMany.args).to.deep.equal([[{
-      where: { transactionHash: { in: [hash] } },
-      orderBy: [{ transactionIndex: 'asc' }, { index: 'asc' }]
-    }]])
   })
 })

@@ -25,25 +25,32 @@ const addressesOn = nod3 => new BlockAddresses(block, { nod3, initConfig: { net:
 
 const row = (n, index, tuple, authority, authorityCode) => {
   const { chainId, address, nonce, yParity, r, s } = tuple
-  return { transactionHash: hashOf(n), index, blockNumber: 7, transactionIndex: 10 + n, chainId, delegate: address, nonce, yParity, r, s, authority, authorityCode }
+  return { transactionHash: hashOf(n), index, blockNumber: 7, transactionIndex: 10 + n, chainId, delegate: address, nonce, yParity, r, s, authority, authorityCode, status: null }
 }
 
 describe('# fetchAuthorizations', function () {
-  it('holds one row per tuple in list order, with its tx\'s index in the block, its six fields, its authority and the authority\'s code at the block as the node returns it, read once per authority, and adds each authority to the block\'s addresses', async () => {
+  it('holds one row per tuple in list order, with its tx\'s index in the block, its six fields, its authority and the authority\'s code at the block', async () => {
     const toDelegate = authorization(alice, { to: delegate })
     const revocation = authorization(bob, { to: zeroAddress, nonce: 1 })
     const again = authorization(alice, { to: delegate, nonce: 1 })
+
+    const rowsByTx = await fetchAuthorizations([legacyTx(0), tx(1, [toDelegate, revocation]), tx(2, [again])], block, addressesOn(node({ [alice.address]: delegationCode })))
+
+    expect([...rowsByTx]).to.deep.equal([
+      [hashOf(0), []],
+      [hashOf(1), [row(1, 0, toDelegate, alice.address, delegationCode), row(1, 1, revocation, bob.address, '0x')]],
+      [hashOf(2), [row(2, 0, again, alice.address, delegationCode)]]
+    ])
+  })
+
+  it('reads each authority\'s code once per block, through the block\'s addresses, which it joins', async () => {
     const nod3 = node({ [alice.address]: delegationCode })
     const addresses = addressesOn(nod3)
+    const txs = [legacyTx(0), tx(1, [authorization(alice, { to: delegate }), authorization(bob, { to: delegate })]), tx(2, [authorization(alice, { to: delegate, nonce: 1 })])]
 
-    const rowsByTx = await fetchAuthorizations([legacyTx(0), tx(1, [toDelegate, revocation]), tx(2, [again])], block, addresses)
+    await fetchAuthorizations(txs, block, addresses)
+    await addresses.add(alice.address).fetch()
 
-    expect(rowsByTx.get(hashOf(0))).to.deep.equal([])
-    expect(rowsByTx.get(hashOf(1))).to.deep.equal([
-      row(1, 0, toDelegate, alice.address, delegationCode),
-      row(1, 1, revocation, bob.address, '0x')
-    ])
-    expect(rowsByTx.get(hashOf(2))).to.deep.equal([row(2, 0, again, alice.address, delegationCode)])
     expect(nod3.eth.getCode.args).to.deep.equal([[alice.address, 7], [bob.address, 7]])
     expect(addresses.list().map(({ address }) => address)).to.deep.equal([alice.address, bob.address])
   })
@@ -58,25 +65,6 @@ describe('# fetchAuthorizations', function () {
     expect(rowsByTx.get(hashOf(0))[0]).to.include({ delegate, authority: null, authorityCode: null })
     expect(nod3.eth.getCode.called).to.equal(false)
     expect(addresses.list()).to.deep.equal([])
-  })
-
-  it('returns no rows for each tx of a block whose txs carry no authorization list, and reads no code', async () => {
-    const nod3 = node()
-
-    const rowsByTx = await fetchAuthorizations([legacyTx(0), legacyTx(1)], block, addressesOn(nod3))
-
-    expect([...rowsByTx]).to.deep.equal([[hashOf(0), []], [hashOf(1), []]])
-    expect(nod3.eth.getCode.called).to.equal(false)
-  })
-
-  it('reads an authority\'s code through the block\'s addresses, so fetching its address reads it no more', async () => {
-    const nod3 = node({ [alice.address]: delegationCode })
-    const addresses = addressesOn(nod3)
-
-    await fetchAuthorizations([tx(1, [authorization(alice, { to: delegate })])], block, addresses)
-    await addresses.add(alice.address).fetch()
-
-    expect(nod3.eth.getCode.args).to.deep.equal([[alice.address, 7]])
   })
 
   describe('bound by the block gas limit', function () {

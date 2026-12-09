@@ -1,4 +1,5 @@
 import { rawTxToEntity, transactionEntityToRaw, rawReceiptToEntity } from '../converters/tx.converters'
+import { rawAuthorizationToEntity, authorizationEntityToRaw } from '../converters/authorization.converters'
 import { generateFindQuery } from './utils'
 
 export function getTxRepository (prismaClient) {
@@ -25,16 +26,18 @@ export function getTxRepository (prismaClient) {
       transactionQueries.push(prismaClient.transaction.create({ data: rawTxToEntity(tx) }))
       transactionQueries.push(prismaClient.receipt.create({ data: rawReceiptToEntity(tx.receipt) }))
       if (tx.authorizations.length) {
-        transactionQueries.push(prismaClient.transaction_authorization.createMany({ data: tx.authorizations }))
+        transactionQueries.push(prismaClient.transaction_authorization.createMany({ data: tx.authorizations.map(rawAuthorizationToEntity) }))
       }
 
       return transactionQueries
     },
-    findAuthorizations (transactionHashes) {
-      return prismaClient.transaction_authorization.findMany({
+    async findAuthorizations (transactionHashes) {
+      const rows = await prismaClient.transaction_authorization.findMany({
         where: { transactionHash: { in: transactionHashes } },
         orderBy: [{ transactionIndex: 'asc' }, { index: 'asc' }]
       })
+
+      return rows.map(authorizationEntityToRaw)
     },
     async getTransactionsCount () {
       const aggregationResult = await prismaClient.bo_number_transactions_daily_aggregated.aggregate({
