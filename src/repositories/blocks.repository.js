@@ -37,7 +37,7 @@ export function getBlocksRepository (prismaClient) {
     async find (query = {}, project = {}, sort = {}, limit = 0, isArray = true) {
       const blocks = await prismaClient.block.findMany(generateFindQuery(query, project, blockRelatedTables, sort, limit))
 
-      return Object.keys(project).length ? blocks : blocks.map(blockEntityToRaw)
+      return blocks.map(blockEntityToRaw)
     },
     async countDocuments (query = {}) {
       const count = await prismaClient.block.count({where: query})

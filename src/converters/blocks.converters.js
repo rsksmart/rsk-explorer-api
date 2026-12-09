@@ -1,5 +1,7 @@
 import { ifPresent, toDecimalString, toQuantity } from '../lib/quantity'
 
+const withoutUnselectedColumns = block => Object.fromEntries(Object.entries(block).filter(([, value]) => value !== undefined))
+
 function rawBlockToEntity ({
   number,
   hash,
@@ -89,7 +91,7 @@ function blockEntityToRaw ({
   baseFeePerGas,
   received
 }) {
-  return {
+  return withoutUnselectedColumns({
     number,
     hash,
     parentHash,
@@ -105,9 +107,9 @@ function blockEntityToRaw ({
     size,
     gasLimit,
     gasUsed,
-    timestamp: Number(timestamp),
-    transactions: JSON.parse(transactions),
-    uncles: JSON.parse(uncles),
+    timestamp: ifPresent(timestamp, Number),
+    transactions: ifPresent(transactions, JSON.parse),
+    uncles: ifPresent(uncles, JSON.parse),
     minimumGasPrice,
     bitcoinMergedMiningHeader,
     bitcoinMergedMiningCoinbaseTransaction,
@@ -116,8 +118,8 @@ function blockEntityToRaw ({
     paidFees,
     cumulativeDifficulty,
     baseFeePerGas: ifPresent(baseFeePerGas, toQuantity),
-    _received: Number(received)
-  }
+    _received: ifPresent(received, Number)
+  })
 }
 
 export {rawBlockToEntity, blockEntityToRaw}
