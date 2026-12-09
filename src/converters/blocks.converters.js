@@ -1,3 +1,5 @@
+import { ifPresent, toDecimalString, toQuantity } from '../lib/quantity'
+
 function rawBlockToEntity ({
   number,
   hash,
@@ -53,7 +55,7 @@ function rawBlockToEntity ({
     hashForMergedMining,
     paidFees,
     cumulativeDifficulty,
-    baseFeePerGas,
+    baseFeePerGas: ifPresent(baseFeePerGas, toDecimalString),
     received: _received
   }
 }
@@ -113,7 +115,7 @@ function blockEntityToRaw ({
     hashForMergedMining,
     paidFees,
     cumulativeDifficulty,
-    baseFeePerGas,
+    baseFeePerGas: ifPresent(baseFeePerGas, toQuantity),
     _received: Number(received)
   }
 }

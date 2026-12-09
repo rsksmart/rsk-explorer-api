@@ -1,3 +1,5 @@
+import { ifPresent, toDecimalString, toQuantity, toSmallInt } from '../lib/quantity'
+
 function rawTxToEntity ({
   hash,
   nonce,
@@ -54,11 +56,12 @@ function rawTxToEntity ({
     datetime,
     date,
     gasUsed,
-    chainId,
-    maxFeePerGas,
-    maxPriorityFeePerGas,
-    yParity,
-    accessList: accessList && JSON.stringify(accessList)
+    chainId: ifPresent(chainId, toDecimalString),
+    maxFeePerGas: ifPresent(maxFeePerGas, toDecimalString),
+    maxPriorityFeePerGas: ifPresent(maxPriorityFeePerGas, toDecimalString),
+    yParity: ifPresent(yParity, toSmallInt),
+    // Prisma stores null in a JSON column as the JSON value null, and an omitted key as SQL NULL
+    accessList: accessList || undefined
   }
 }
 
@@ -118,11 +121,11 @@ function transactionEntityToRaw ({
     datetime,
     date,
     gasUsed,
-    chainId,
-    maxFeePerGas,
-    maxPriorityFeePerGas,
-    yParity,
-    accessList: accessList && JSON.parse(accessList)
+    chainId: ifPresent(chainId, toQuantity),
+    maxFeePerGas: ifPresent(maxFeePerGas, toQuantity),
+    maxPriorityFeePerGas: ifPresent(maxPriorityFeePerGas, toQuantity),
+    yParity: ifPresent(yParity, toQuantity),
+    accessList
   }
 
   return txToReturn
