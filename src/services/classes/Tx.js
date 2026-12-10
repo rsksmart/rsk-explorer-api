@@ -16,9 +16,10 @@ export class Tx extends BcThing {
    * @param {Object} options The options object
    * @param {Addresses} options.addresses The Addresses instance
    * @param {Object[]} options.authorizations This transaction's authorization rows
+   * @param {Set<string>} options.blockAuthorities The authorities recovered from the block's tuples whose code at the block end is empty or a delegation
    */
-  constructor (hash, timestamp, { addresses, txData, blockTrace, blockData, traceData, nod3, initConfig, notTrace, receipt, log, authorizations } = {}) {
-    if (!hash || !timestamp || !authorizations) throw new Error(`Tx, missing arguments`)
+  constructor (hash, timestamp, { addresses, txData, blockTrace, blockData, traceData, nod3, initConfig, notTrace, receipt, log, authorizations, blockAuthorities } = {}) {
+    if (!hash || !timestamp || !authorizations || !blockAuthorities) throw new Error(`Tx, missing arguments`)
     super({ nod3, initConfig, log })
     if (!this.isTxOrBlockHash(hash)) throw new Error(`Tx, ${hash} is not a tx hash`)
     this.hash = hash
@@ -28,6 +29,7 @@ export class Tx extends BcThing {
     this.toAddress = undefined
     this.blockData = blockData
     this.authorizations = authorizations
+    this.blockAuthorities = blockAuthorities
     if (blockTrace) traceData = getTraceDataFromBlock(hash, blockTrace)
     addresses = addresses || new Addresses({ nod3, initConfig })
     this.addresses = addresses
@@ -78,11 +80,10 @@ export class Tx extends BcThing {
         let traceData = await this.trace.fetch()
         let { internalTransactions, addresses, suicides } = await this.trace.getInternalTransactionsData()
         addresses.forEach(address => this.addresses.add(address, addressOptions))
-        suicides.forEach(itx => {
-          let { action } = itx
-          let Addr = this.addresses.add(action.address)
-          Addr.suicide(itx)
-        })
+        for (const itx of suicides) {
+          const Addr = this.addresses.add(itx.action.address)
+          if (!await this.isDelegatedInBlock(Addr)) Addr.suicide(itx)
+        }
         this.setData({ trace: traceData, internalTransactions, suicides })
       }
       this.setData({ tx })
@@ -174,6 +175,14 @@ export class Tx extends BcThing {
     tx.datetime = timestampDate // date and time
 
     return tx
+  }
+
+  // RSKIP-545 with RSKIP-701: SELFDESTRUCT run by a delegated account moves its balance and keeps the account.
+  // An authority of a tuple in this block counts too: a revocation later in the block leaves no code at its end.
+  async isDelegatedInBlock (Addr) {
+    if (this.blockAuthorities.has(Addr.address)) return true
+    await Addr.getCode()
+    return Addr.isDelegated()
   }
 
   isTxData (data) {

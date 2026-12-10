@@ -45,15 +45,16 @@ function setup (codeAt, logs = [], to = delegated, contractAddress = null, autho
   const log = { info () {}, warn () {}, debug () {}, error: sinon.spy(), trace: sinon.spy() }
   const addresses = new Addresses({ nod3, initConfig })
   const { receipt, timestamp, ...txData } = txObject(logs, to, contractAddress)
-  const tx = new Tx(txHash, timestamp, { addresses, txData: { ...txData, input: '0x' }, receipt, blockData: block, authorizations, nod3, initConfig, log, notTrace: true })
+  const tx = new Tx(txHash, timestamp, { addresses, txData: { ...txData, input: '0x' }, receipt, blockData: block, authorizations, blockAuthorities: new Set(), nod3, initConfig, log, notTrace: true })
   return { tx, addresses, getCode, log }
 }
 
 describe('# Tx touching a delegated account', function () {
   afterEach(() => sinon.restore())
 
-  it('refuses to build a tx without its authorization rows', () => {
-    expect(() => new Tx(txHash, 1, { blockData: block, initConfig })).to.throw('Tx, missing arguments')
+  it('refuses to build a tx without its authorization rows or its block\'s authorities', () => {
+    expect(() => new Tx(txHash, 1, { blockData: block, blockAuthorities: new Set(), initConfig })).to.throw('Tx, missing arguments')
+    expect(() => new Tx(txHash, 1, { blockData: block, authorizations: [], initConfig })).to.throw('Tx, missing arguments')
   })
 
   it('labels a tx contract call when its recipient holds delegation code at the block end', async () => {

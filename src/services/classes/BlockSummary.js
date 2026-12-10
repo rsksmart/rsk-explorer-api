@@ -7,6 +7,7 @@ import { isBlockHash } from '../../lib/utils'
 import { isAddress } from '@rsksmart/rsk-utils/dist/addresses'
 import config from '../../lib/config'
 import { txRepository } from '../../repositories'
+import { delegateOf } from '@rsksmart/rsk-contract-parser'
 
 export class BlockSummary extends BcThing {
   constructor (hashOrNumber, { nod3, log, initConfig, replace }) {
@@ -78,10 +79,11 @@ export class BlockSummary extends BcThing {
       }
 
       const authorizationsByTx = await fetchAuthorizations(txs, blockData, addresses, log)
+      const blockAuthorities = new Set([...authorizationsByTx.values()].flat().filter(mayBeDelegated).map(row => row.authority))
       return transactions.map(hash => {
         let txData = txs.find(tx => tx.hash === hash)
         let receipt = receipts.find(re => re.transactionHash === hash)
-        return new Tx(hash, timestamp, { txData, receipt, blockTrace, blockData, addresses, authorizations: authorizationsByTx.get(hash), nod3, initConfig })
+        return new Tx(hash, timestamp, { txData, receipt, blockTrace, blockData, addresses, authorizations: authorizationsByTx.get(hash), blockAuthorities, nod3, initConfig })
       })
     } catch (err) {
       return Promise.reject(err)
@@ -165,6 +167,9 @@ export class BlockSummary extends BcThing {
     }
   }
 }
+
+// RSKIP-545 rejects a tuple whose authority has code, so an authority holding a contract's code at the block end was never delegated
+const mayBeDelegated = ({ authority, authorityCode }) => !!authority && (authorityCode === '0x' || !!delegateOf(authorityCode))
 
 // A stored summary holds its txs without their authorization rows, which saving the block writes again
 async function withStoredAuthorizations ({ transactions }) {
