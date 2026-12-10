@@ -22,9 +22,20 @@ describe('quantity', () => {
     expect(toQuantity(1)).to.equal('0x1')
   })
 
-  for (const notAQuantity of ['0x01', '0x', '33', '0X21', '0xAB']) {
-    it(`refuses ${notAQuantity}, which would not read back as the same text`, () => {
-      expect(() => toDecimalString(notAQuantity)).to.throw(TypeError)
+  for (const [hex, decimal, quantity] of [['0x00', '0', '0x0'], ['0x0021', '33', '0x21'], ['0xAB', '171', '0xab'], ['0xaB', '171', '0xab']]) {
+    it(`stores ${hex} as its value, ${decimal}, and reads it back as ${quantity}`, () => {
+      expect(toDecimalString(hex)).to.equal(decimal)
+      expect(toQuantity(new Prisma.Decimal(decimal))).to.equal(quantity)
+    })
+  }
+
+  it('stores a small int written with a leading zero as its value', () => {
+    expect(toSmallInt('0x01')).to.equal(1)
+  })
+
+  for (const notHex of ['0x', '33', '0X21', '0x1g', '-0x1', ' 0x1', 33]) {
+    it(`refuses ${JSON.stringify(notHex)}, which is not hex`, () => {
+      expect(() => toDecimalString(notHex)).to.throw(TypeError)
     })
   }
 
