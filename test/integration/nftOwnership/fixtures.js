@@ -64,7 +64,7 @@ export const tokenStateAt = (contract, number) => ({
 
 export const blockHashOf = (number, tag) => padTo32Bytes(`${number.toString(16)}${tag}`.padStart(8, '0') + 'b')
 
-export function blockData (number, tag, logs, { firstLogIndex = 0 } = {}) {
+export function blockData (number, tag, logs, { firstLogIndex = 0, accounts = [] } = {}) {
   const hash = blockHashOf(number, tag)
   const txHash = padTo32Bytes(`${number.toString(16)}${tag}7`)
   const timestamp = 1700000000 + number
@@ -131,7 +131,8 @@ export function blockData (number, tag, logs, { firstLogIndex = 0 } = {}) {
     receipt,
     txType: 'normal',
     txId: getEventId({ blockNumber: number, transactionIndex: 0, blockHash: hash }),
-    gasUsed: 21000
+    gasUsed: 21000,
+    authorizations: []
   }
   const events = logs.map((log, i) => {
     const logIndex = firstLogIndex + i
@@ -157,6 +158,7 @@ export function blockData (number, tag, logs, { firstLogIndex = 0 } = {}) {
   })
   const allAddresses = new Set([
     SENDER,
+    ...accounts,
     ...logs.map(log => log.contract),
     ...logs.flatMap(log => log.topics.slice(1).map(topic => `0x${topic.slice(-40)}`))
   ])

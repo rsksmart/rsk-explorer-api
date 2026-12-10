@@ -34,19 +34,27 @@ const txObject = (logs, to = delegated, contractAddress = null) => ({
   receipt: { transactionIndex: 0, gasUsed: '0x6000', contractAddress, status: '0x1', logs }
 })
 
+const authorizationRow = (index, authority) => ({
+  transactionHash: txHash, index, blockNumber: block.number, transactionIndex: 0, chainId: '0x21', delegate: pad('c0de01', 40), nonce: '0x0', yParity: '0x0', r: '0x1', s: '0x1', authority, authorityCode: authority && delegationCode
+})
+
 // delegated's code at each block number; every other address and block has none
-function setup (codeAt, logs = [], to = delegated, contractAddress = null) {
+function setup (codeAt, logs = [], to = delegated, contractAddress = null, authorizations = []) {
   const getCode = sinon.stub().callsFake(async (address, number) => (address === delegated && codeAt[number]) || '0x')
   const nod3 = { eth: { getBalance: sinon.stub().resolves('0x10'), getCode } }
   const log = { info () {}, warn () {}, debug () {}, error: sinon.spy(), trace: sinon.spy() }
   const addresses = new Addresses({ nod3, initConfig })
   const { receipt, timestamp, ...txData } = txObject(logs, to, contractAddress)
-  const tx = new Tx(txHash, timestamp, { addresses, txData: { ...txData, input: '0x' }, receipt, blockData: block, nod3, initConfig, log, notTrace: true })
+  const tx = new Tx(txHash, timestamp, { addresses, txData: { ...txData, input: '0x' }, receipt, blockData: block, authorizations, nod3, initConfig, log, notTrace: true })
   return { tx, addresses, getCode, log }
 }
 
 describe('# Tx touching a delegated account', function () {
   afterEach(() => sinon.restore())
+
+  it('refuses to build a tx without its authorization rows', () => {
+    expect(() => new Tx(txHash, 1, { blockData: block, initConfig })).to.throw('Tx, missing arguments')
+  })
 
   it('labels a tx contract call when its recipient holds delegation code at the block end', async () => {
     const { tx } = setup({ 7: delegationCode })
@@ -70,6 +78,15 @@ describe('# Tx touching a delegated account', function () {
     const { tx: saved } = await tx.fetch()
 
     expect(saved.txType).to.equal('normal')
+  })
+
+  it('keeps its authorization rows in the tx it returns', async () => {
+    const rows = [authorizationRow(0, delegated), authorizationRow(1, null)]
+    const { tx } = setup({ 7: delegationCode }, [], plainAccount, null, rows)
+
+    const { tx: saved } = await tx.fetch()
+
+    expect(saved.authorizations).to.deep.equal(rows)
   })
 
   it('labels a deployment tx contract deploy', async () => {

@@ -1,10 +1,12 @@
 import { BcThing } from './BcThing'
 import Tx from './Tx'
+import { fetchAuthorizations } from './BlockAuthorizations'
 import BlockTrace from './BlockTrace'
 import { BlockAddresses } from './BlockAddresses'
 import { isBlockHash } from '../../lib/utils'
 import { isAddress } from '@rsksmart/rsk-utils/dist/addresses'
 import config from '../../lib/config'
+import { txRepository } from '../../repositories'
 
 export class BlockSummary extends BcThing {
   constructor (hashOrNumber, { nod3, log, initConfig, replace }) {
@@ -32,7 +34,8 @@ export class BlockSummary extends BcThing {
       if (!skipDb) {
         let dbData = await this.getBlockSummaryFromDb(hash)
         if (dbData && dbData.data) {
-          this.setData(dbData.data)
+          const transactions = await withStoredAuthorizations(dbData.data)
+          this.setData({ ...dbData.data, transactions })
           this.fetched = true
           return this.getData()
         }
@@ -74,10 +77,11 @@ export class BlockSummary extends BcThing {
         receipts.push(...(await nod3.batchRequest(txChunk.map(hash => ['eth.getTransactionReceipt', hash]))))
       }
 
+      const authorizationsByTx = await fetchAuthorizations(txs, blockData, addresses, log)
       return transactions.map(hash => {
         let txData = txs.find(tx => tx.hash === hash)
         let receipt = receipts.find(re => re.transactionHash === hash)
-        return new Tx(hash, timestamp, { txData, receipt, blockTrace, blockData, addresses, nod3, initConfig })
+        return new Tx(hash, timestamp, { txData, receipt, blockTrace, blockData, addresses, authorizations: authorizationsByTx.get(hash), nod3, initConfig })
       })
     } catch (err) {
       return Promise.reject(err)
@@ -160,6 +164,13 @@ export class BlockSummary extends BcThing {
       return Promise.reject(err)
     }
   }
+}
+
+// A stored summary holds its txs without their authorization rows, which saving the block writes again
+async function withStoredAuthorizations ({ transactions }) {
+  const rows = await txRepository.findAuthorizations(transactions.map(tx => tx.hash))
+  const rowsByTx = Map.groupBy(rows, row => row.transactionHash)
+  return transactions.map(tx => ({ ...tx, authorizations: rowsByTx.get(tx.hash) || [] }))
 }
 
 export async function getBlock (hashOrNumber, txArr = false, nod3) {
