@@ -42,6 +42,23 @@ describe('# BlockSummary creating its txs', function () {
 
     expect(addresses.list().map(({ address }) => address)).to.deep.equal([block.miner, authority.address])
   })
+
+  it('keeps the rows of a list longer than the block gas limit allows, and warns through its own logger', async () => {
+    const smallBlock = { ...block, gasLimit: 25000 }
+    const longListTxs = { ...txs, [hashes[1]]: { ...txs[hashes[1]], authorizationList: [tuple, tuple] } }
+    const smallNode = {
+      ...nod3,
+      batchRequest: async commands => commands.map(([method, hash]) => method === 'eth.getTransactionByHash' ? longListTxs[hash] : { transactionHash: hash }),
+      eth: { ...nod3.eth, getBlock: async () => ({ ...smallBlock }) }
+    }
+    const log = { warn: sinon.spy(), debug () {}, info () {}, error () {}, trace () {} }
+    const summary = new BlockSummary(smallBlock.number, { nod3: smallNode, initConfig, log })
+
+    const created = await summary.createTxs(smallBlock, new BlockAddresses(smallBlock, { nod3: smallNode, initConfig }))
+
+    expect(created[1].authorizations).to.have.length(2)
+    expect(log.warn.callCount).to.equal(1)
+  })
 })
 
 describe('# BlockSummary loading a stored block', function () {

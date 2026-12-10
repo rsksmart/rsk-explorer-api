@@ -77,7 +77,7 @@ export class BlockSummary extends BcThing {
         receipts.push(...(await nod3.batchRequest(txChunk.map(hash => ['eth.getTransactionReceipt', hash]))))
       }
 
-      const authorizationsByTx = await fetchAuthorizations(txs, blockData, addresses)
+      const authorizationsByTx = await fetchAuthorizations(txs, blockData, addresses, log)
       return transactions.map(hash => {
         let txData = txs.find(tx => tx.hash === hash)
         let receipt = receipts.find(re => re.transactionHash === hash)

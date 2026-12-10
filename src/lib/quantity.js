@@ -1,11 +1,11 @@
 import { Prisma } from '@prisma/client'
 import { BigNumber } from 'bignumber.js'
 
-const QUANTITY = /^0x(0|[1-9a-f][0-9a-f]*)$/
+const HEX = /^0x[0-9a-fA-F]+$/
 
 export function toDecimalString (quantity) {
-  if (!QUANTITY.test(quantity)) throw new TypeError(`Not a hex quantity: ${quantity}`)
-  return new BigNumber(quantity).toFixed()
+  if (!HEX.test(quantity)) throw new TypeError(`Not a hex quantity: ${quantity}`)
+  return new BigNumber(quantity.toLowerCase()).toFixed()
 }
 
 export const toSmallInt = quantity => Number(toDecimalString(quantity))
