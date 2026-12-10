@@ -16,9 +16,12 @@ const bob = account(0x22)
 const tx = (n, authorizationList) => ({ hash: hashOf(n), transactionIndex: 10 + n, chainId: `0x${chainId.toString(16)}`, authorizationList })
 const legacyTx = n => ({ hash: hashOf(n), transactionIndex: 10 + n })
 
-// code[address] is the node's eth_getCode answer at the block; every other read is 0x
-function node (code = {}) {
-  const getCode = sinon.stub().callsFake(async address => code[address] || '0x')
+// code[address] is the node's eth_getCode answer at the block; every other read is 0x. No read answers before held settles
+function node (code = {}, held = Promise.resolve()) {
+  const getCode = sinon.stub().callsFake(async address => {
+    await held
+    return code[address] || '0x'
+  })
   return { eth: { getCode, getBalance: async () => '0x10' } }
 }
 const addressesOn = nod3 => new BlockAddresses(block, { nod3, initConfig: { net: { id: '33' } } })
@@ -43,14 +46,20 @@ describe('# fetchAuthorizations', function () {
     ])
   })
 
-  it('reads each authority\'s code once per block, through the block\'s addresses, which it joins', async () => {
-    const nod3 = node({ [alice.address]: delegationCode })
+  it('reads each distinct authority\'s code once per block, all at once, through the block\'s addresses, which it joins', async () => {
+    let answer
+    const nod3 = node({ [alice.address]: delegationCode }, new Promise(resolve => { answer = resolve }))
     const addresses = addressesOn(nod3)
     const txs = [legacyTx(0), tx(1, [authorization(alice, { to: delegate }), authorization(bob, { to: delegate })]), tx(2, [authorization(alice, { to: delegate, nonce: 1 })])]
 
-    await fetchAuthorizations(txs, block, addresses)
+    const fetching = fetchAuthorizations(txs, block, addresses)
+    await new Promise(setImmediate)
+    const readsBeforeAnyAnswer = nod3.eth.getCode.args.slice()
+    answer()
+    await fetching
     await addresses.add(alice.address).fetch()
 
+    expect(readsBeforeAnyAnswer).to.deep.equal([[alice.address, 7], [bob.address, 7]])
     expect(nod3.eth.getCode.args).to.deep.equal([[alice.address, 7], [bob.address, 7]])
     expect(addresses.list().map(({ address }) => address)).to.deep.equal([alice.address, bob.address])
   })
@@ -67,26 +76,36 @@ describe('# fetchAuthorizations', function () {
     expect(addresses.list()).to.deep.equal([])
   })
 
-  describe('bound by the block gas limit', function () {
+  describe('checked against the block gas limit', function () {
     const tuple = authorization(alice, { to: delegate })
     const twoTuplesOfGas = { ...block, gasLimit: 50000 }
 
-    it('takes a list as long as the gas limit allows', async () => {
-      const rowsByTx = await fetchAuthorizations([tx(0, [tuple, tuple])], twoTuplesOfGas, addressesOn(node()))
+    it('takes a list as long as the gas limit allows, with no warning', async () => {
+      const log = { warn: sinon.spy() }
+
+      const rowsByTx = await fetchAuthorizations([tx(0, [tuple, tuple])], twoTuplesOfGas, addressesOn(node()), log)
 
       expect(rowsByTx.get(hashOf(0))).to.have.lengthOf(2)
+      expect(log.warn.called).to.equal(false)
     })
 
-    it('refuses a list longer than the gas limit allows', async () => {
-      const error = await fetchAuthorizations([tx(0, [tuple, tuple, tuple])], twoTuplesOfGas, addressesOn(node())).catch(err => err)
+    it('warns about a list longer than the gas limit allows, and keeps every row of it', async () => {
+      const log = { warn: sinon.spy() }
 
-      expect(error.message).to.match(/3 authorizations, more than the 2 /)
+      const rowsByTx = await fetchAuthorizations([tx(0, [tuple, tuple, tuple])], twoTuplesOfGas, addressesOn(node()), log)
+
+      expect(rowsByTx.get(hashOf(0))).to.have.lengthOf(3)
+      expect(log.warn.callCount).to.equal(1)
+      expect(log.warn.firstCall.args[0]).to.match(/3 authorizations, more than the 2 /)
     })
 
-    it('refuses a list in a block with no gas limit', async () => {
-      const error = await fetchAuthorizations([tx(0, [tuple])], { number: 7 }, addressesOn(node())).catch(err => err)
+    it('keeps the rows of a list in a block with no gas limit, with no warning', async () => {
+      const log = { warn: sinon.spy() }
 
-      expect(error.message).to.equal('Block 7 has no gas limit: undefined')
+      const rows = await fetchAuthorizations([tx(0, [tuple])], { number: 7 }, addressesOn(node()), log)
+
+      expect(rows.get(tx(0).hash)).to.have.length(1)
+      expect(log.warn.callCount).to.equal(0)
     })
   })
 })
