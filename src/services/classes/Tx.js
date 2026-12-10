@@ -16,7 +16,7 @@ export class Tx extends BcThing {
    * @param {Object} options The options object
    * @param {Addresses} options.addresses The Addresses instance
    * @param {Object[]} options.authorizations This transaction's authorization rows
-   * @param {Set<string>} options.blockAuthorities The authorities recovered from every tuple in the block
+   * @param {Set<string>} options.blockAuthorities The authorities recovered from the block's tuples whose code at the block end is empty or a delegation
    */
   constructor (hash, timestamp, { addresses, txData, blockTrace, blockData, traceData, nod3, initConfig, notTrace, receipt, log, authorizations, blockAuthorities } = {}) {
     if (!hash || !timestamp || !authorizations || !blockAuthorities) throw new Error(`Tx, missing arguments`)
@@ -178,7 +178,7 @@ export class Tx extends BcThing {
   }
 
   // RSKIP-545 with RSKIP-701: SELFDESTRUCT run by a delegated account moves its balance and keeps the account.
-  // The authority of any tuple in this block, applied or not, counts too: a revocation later in the block leaves no code at its end.
+  // An authority of a tuple in this block counts too: a revocation later in the block leaves no code at its end.
   async isDelegatedInBlock (Addr) {
     if (this.blockAuthorities.has(Addr.address)) return true
     await Addr.getCode()

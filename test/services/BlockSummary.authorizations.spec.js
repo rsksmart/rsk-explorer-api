@@ -33,15 +33,21 @@ describe('# BlockSummary creating its txs', function () {
     expect(created.map(tx => tx.authorizations.map(row => row.transactionHash))).to.deep.equal([[], [hashes[1]]])
   })
 
-  it('gives every tx the authorities recovered from the block\'s tuples, without the unrecoverable ones', async () => {
+  it('gives every tx the block\'s recovered authorities whose code at the block end is empty or a delegation, without the unrecoverable ones', async () => {
+    const delegated = account(0x22)
+    const withContractCode = account(0x33)
+    const code = { [delegated.address]: `0xef0100${'c0de01'.padStart(40, '0')}`, [withContractCode.address]: '0x6080604052' }
     const unrecoverable = { ...tuple, s: `0x${'f'.repeat(64)}` }
-    const blockTxs = { ...txs, [hashes[1]]: { ...txs[hashes[1]], authorizationList: [tuple, unrecoverable] } }
+    const list = [tuple, unrecoverable, authorization(delegated, { to: pad('c0de01', 40) }), authorization(withContractCode, { to: pad('c0de01', 40) })]
+    const blockTxs = { ...txs, [hashes[1]]: { ...txs[hashes[1]], authorizationList: list } }
     const batchRequest = async commands => commands.map(([method, hash]) => method === 'eth.getTransactionByHash' ? blockTxs[hash] : { transactionHash: hash })
-    const summary = new BlockSummary(block.number, { nod3: { ...nod3, batchRequest }, initConfig })
+    const blockNode = { ...nod3, batchRequest, eth: { ...nod3.eth, getCode: async address => code[address] || '0x' } }
+    const summary = new BlockSummary(block.number, { nod3: blockNode, initConfig })
 
-    const created = await summary.createTxs(block, new BlockAddresses(block, { nod3, initConfig }))
+    const created = await summary.createTxs(block, new BlockAddresses(block, { nod3: blockNode, initConfig }))
 
-    expect(created.map(tx => [...tx.blockAuthorities])).to.deep.equal([[authority.address], [authority.address]])
+    const kept = [authority.address, delegated.address]
+    expect(created.map(tx => [...tx.blockAuthorities])).to.deep.equal([kept, kept])
   })
 
   it('adds each recovered authority to the block\'s own addresses, the ones it saves', async () => {
