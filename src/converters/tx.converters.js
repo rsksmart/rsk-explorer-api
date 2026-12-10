@@ -1,3 +1,5 @@
+import { ifPresent, toDecimalString, toQuantity, toSmallInt } from '../lib/quantity'
+
 function rawTxToEntity ({
   hash,
   nonce,
@@ -22,7 +24,12 @@ function rawTxToEntity ({
   txId,
   datetime,
   date,
-  gasUsed
+  gasUsed,
+  chainId,
+  maxFeePerGas,
+  maxPriorityFeePerGas,
+  yParity,
+  accessList
 }) {
   return {
     hash,
@@ -48,7 +55,13 @@ function rawTxToEntity ({
     txId,
     datetime,
     date,
-    gasUsed
+    gasUsed,
+    chainId: ifPresent(chainId, toDecimalString),
+    maxFeePerGas: ifPresent(maxFeePerGas, toDecimalString),
+    maxPriorityFeePerGas: ifPresent(maxPriorityFeePerGas, toDecimalString),
+    yParity: ifPresent(yParity, toSmallInt),
+    // Prisma stores null in a JSON column as the JSON value null, and an omitted key as SQL NULL
+    accessList: accessList || undefined
   }
 }
 
@@ -76,7 +89,12 @@ function transactionEntityToRaw ({
   txId,
   datetime,
   date,
-  gasUsed
+  gasUsed,
+  chainId,
+  maxFeePerGas,
+  maxPriorityFeePerGas,
+  yParity,
+  accessList
 }) {
   const txToReturn = {
     hash,
@@ -102,19 +120,49 @@ function transactionEntityToRaw ({
     txId,
     datetime,
     date,
-    gasUsed
+    gasUsed,
+    chainId: ifPresent(chainId, toQuantity),
+    maxFeePerGas: ifPresent(maxFeePerGas, toQuantity),
+    maxPriorityFeePerGas: ifPresent(maxPriorityFeePerGas, toQuantity),
+    yParity: ifPresent(yParity, toQuantity),
+    accessList
   }
 
   return txToReturn
 }
 
-function rawReceiptToEntity (data) {
-  const receiptEntity = {
-    ...data,
-    logs: JSON.stringify(data.logs)
+function rawReceiptToEntity ({
+  transactionHash,
+  contractAddress,
+  logsBloom,
+  cumulativeGasUsed,
+  effectiveGasPrice,
+  blockHash,
+  logs,
+  blockNumber,
+  gasUsed,
+  to,
+  from,
+  type,
+  status,
+  transactionIndex
+}) {
+  return {
+    transactionHash,
+    contractAddress,
+    logsBloom,
+    cumulativeGasUsed,
+    effectiveGasPrice,
+    blockHash,
+    logs: JSON.stringify(logs),
+    blockNumber,
+    gasUsed,
+    to,
+    from,
+    type,
+    status,
+    transactionIndex
   }
-
-  return receiptEntity
 }
 
 export {

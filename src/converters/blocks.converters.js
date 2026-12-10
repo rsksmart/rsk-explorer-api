@@ -1,3 +1,7 @@
+import { ifPresent, toDecimalString, toQuantity } from '../lib/quantity'
+
+const withoutUnselectedColumns = block => Object.fromEntries(Object.entries(block).filter(([, value]) => value !== undefined))
+
 function rawBlockToEntity ({
   number,
   hash,
@@ -24,6 +28,7 @@ function rawBlockToEntity ({
   hashForMergedMining,
   paidFees,
   cumulativeDifficulty,
+  baseFeePerGas,
   _received
 }) {
   return {
@@ -52,6 +57,7 @@ function rawBlockToEntity ({
     hashForMergedMining,
     paidFees,
     cumulativeDifficulty,
+    baseFeePerGas: ifPresent(baseFeePerGas, toDecimalString),
     received: _received
   }
 }
@@ -82,9 +88,10 @@ function blockEntityToRaw ({
   hashForMergedMining,
   paidFees,
   cumulativeDifficulty,
+  baseFeePerGas,
   received
 }) {
-  return {
+  return withoutUnselectedColumns({
     number,
     hash,
     parentHash,
@@ -100,9 +107,9 @@ function blockEntityToRaw ({
     size,
     gasLimit,
     gasUsed,
-    timestamp: Number(timestamp),
-    transactions: JSON.parse(transactions),
-    uncles: JSON.parse(uncles),
+    timestamp: ifPresent(timestamp, Number),
+    transactions: ifPresent(transactions, JSON.parse),
+    uncles: ifPresent(uncles, JSON.parse),
     minimumGasPrice,
     bitcoinMergedMiningHeader,
     bitcoinMergedMiningCoinbaseTransaction,
@@ -110,8 +117,9 @@ function blockEntityToRaw ({
     hashForMergedMining,
     paidFees,
     cumulativeDifficulty,
-    _received: Number(received)
-  }
+    baseFeePerGas: ifPresent(baseFeePerGas, toQuantity),
+    _received: ifPresent(received, Number)
+  })
 }
 
 export {rawBlockToEntity, blockEntityToRaw}
