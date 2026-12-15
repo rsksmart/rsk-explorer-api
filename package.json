@@ -47,7 +47,7 @@
   "dependencies": {
     "@prisma/client": "6.19.3",
     "@rsksmart/nod3": "^0.5.0",
-    "@rsksmart/rsk-contract-parser": "git+https://github.com/rsksmart/rsk-contract-parser.git#f9b1ff836f23225683e1f490d6af9d0e8c6ad514",
+    "@rsksmart/rsk-contract-parser": "2.5.0",
     "@rsksmart/rsk-js-cli": "^1.0.0",
     "@rsksmart/rsk-utils": "^1.1.0",
     "bignumber.js": "^7.2.1",
