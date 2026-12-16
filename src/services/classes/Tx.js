@@ -205,24 +205,10 @@ export class Tx extends BcThing {
         events[index] = null
         let log = logs[index]
         let { address } = log
-        let Addr = this.addresses.add(address, addressOptions)
-        let contract = await Addr.getContract()
-        let isDelegated = Addr.isDelegated()
+        const emitter = await logEmitter(this.addresses, address, addressOptions.block)
+        const contract = await emitter.getContract()
 
-        /* When a contract logs an event in the same block that self-destructs,
-          the contract has no code in that block.
-          Likewise, an account whose delegation is cleared in this block holds delegation code only before it.
-        */
-        if (!contract && !isDelegated) {
-          let { block } = addressOptions
-          let { number } = block
-          let newAddress = this.addresses.createAddress(address, { block: number - 1 })
-          contract = await newAddress.getContract()
-          isDelegated = newAddress.isDelegated()
-          newAddress = undefined
-        }
-
-        if (isDelegated) {
+        if (emitter.isDelegated()) {
           events[index] = formatEvent(log, tx)
           events[index].isDelegatedEmitter = true
         } else if (!contract) {
@@ -252,6 +238,18 @@ export class Tx extends BcThing {
       return Promise.reject(err)
     }
   }
+}
+
+// The emitter of a log in the block, with the code that tells how to read the log.
+// A contract that logs an event in the block it self-destructs has no code at the block end;
+// likewise, an account whose delegation is cleared in the block holds delegation code only before it.
+export async function logEmitter (addresses, address, block) {
+  const atBlock = addresses.add(address, { block })
+  await atBlock.getCode()
+  if (atBlock.isNative || atBlock.isContract() || atBlock.isDelegated()) return atBlock
+  const beforeBlock = addresses.createAddress(address, { block: block.number - 1 })
+  await beforeBlock.getCode()
+  return beforeBlock
 }
 
 export function createTxObject (tx, { timestamp, receipt }) {
