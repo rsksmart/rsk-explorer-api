@@ -124,12 +124,14 @@ export const EVMversions = [
 
 export const bitcoinNetworks = {
   TESTNET: 'testnet',
-  MAINNET: 'mainnet'
+  MAINNET: 'mainnet',
+  REGTEST: 'regtest'
 }
 
 export const bitcoinRskNetWorks = {
   31: bitcoinNetworks.TESTNET,
-  30: bitcoinNetworks.MAINNET
+  30: bitcoinNetworks.MAINNET,
+  33: bitcoinNetworks.REGTEST
 }
 
 export default { txTypes, errors, addrTypes, contractsInterfaces }

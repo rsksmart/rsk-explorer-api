@@ -1,10 +1,13 @@
 import { BcThing } from './BcThing'
-import Tx from './Tx'
+import Tx, { logEmitter } from './Tx'
+import { fetchAuthorizations } from './BlockAuthorizations'
 import BlockTrace from './BlockTrace'
 import { BlockAddresses } from './BlockAddresses'
 import { isBlockHash } from '../../lib/utils'
 import { isAddress } from '@rsksmart/rsk-utils/dist/addresses'
 import config from '../../lib/config'
+import { txRepository } from '../../repositories'
+import { delegateOf } from '@rsksmart/rsk-contract-parser'
 
 export class BlockSummary extends BcThing {
   constructor (hashOrNumber, { nod3, log, initConfig, replace }) {
@@ -32,7 +35,10 @@ export class BlockSummary extends BcThing {
       if (!skipDb) {
         let dbData = await this.getBlockSummaryFromDb(hash)
         if (dbData && dbData.data) {
-          this.setData(dbData.data)
+          const { nod3, initConfig, replace } = this
+          const transactions = await withStoredAuthorizations(dbData.data)
+          const events = await withDelegatedEmitters(dbData.data, new BlockAddresses(blockData, { nod3, initConfig, replace }))
+          this.setData({ ...dbData.data, transactions, events })
           this.fetched = true
           return this.getData()
         }
@@ -74,10 +80,12 @@ export class BlockSummary extends BcThing {
         receipts.push(...(await nod3.batchRequest(txChunk.map(hash => ['eth.getTransactionReceipt', hash]))))
       }
 
+      const authorizationsByTx = await fetchAuthorizations(txs, blockData, addresses, log)
+      const blockAuthorities = new Set([...authorizationsByTx.values()].flat().filter(mayBeDelegated).map(row => row.authority))
       return transactions.map(hash => {
         let txData = txs.find(tx => tx.hash === hash)
         let receipt = receipts.find(re => re.transactionHash === hash)
-        return new Tx(hash, timestamp, { txData, receipt, blockTrace, blockData, addresses, nod3, initConfig })
+        return new Tx(hash, timestamp, { txData, receipt, blockTrace, blockData, addresses, authorizations: authorizationsByTx.get(hash), blockAuthorities, nod3, initConfig })
       })
     } catch (err) {
       return Promise.reject(err)
@@ -160,6 +168,27 @@ export class BlockSummary extends BcThing {
       return Promise.reject(err)
     }
   }
+}
+
+// RSKIP-545 rejects a tuple whose authority has code, so an authority holding a contract's code at the block end was never delegated
+const mayBeDelegated = ({ authority, authorityCode }) => !!authority && (authorityCode === '0x' || !!delegateOf(authorityCode))
+
+// A stored summary holds its txs without their authorization rows, which saving the block writes again
+async function withStoredAuthorizations ({ transactions }) {
+  const rows = await txRepository.findAuthorizations(transactions.map(tx => tx.hash))
+  const rowsByTx = Map.groupBy(rows, row => row.transactionHash)
+  return transactions.map(tx => ({ ...tx, authorizations: rowsByTx.get(tx.hash) || [] }))
+}
+
+// A stored summary holds its events without the delegated emitter mark, which a delegated account's undecoded log carries
+async function withDelegatedEmitters ({ events }, addresses) {
+  const undecodedEmitters = new Set(events.filter(event => !event.event).map(event => event.address))
+  const delegatedEmitters = new Set()
+  for (const address of undecodedEmitters) {
+    const emitter = await logEmitter(addresses, address, addresses.block)
+    if (emitter.isDelegated()) delegatedEmitters.add(address)
+  }
+  return events.map(event => delegatedEmitters.has(event.address) ? { ...event, isDelegatedEmitter: true } : event)
 }
 
 export async function getBlock (hashOrNumber, txArr = false, nod3) {

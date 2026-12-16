@@ -4,7 +4,7 @@ import { configRepository, eventRepository, verificationResultsRepository } from
 import { prismaClient } from '../../lib/prismaClient'
 import nod3 from '../../lib/nod3Connect'
 import { EXPLORER_INITIAL_CONFIG_ID } from '../../lib/defaultConfig'
-import { TRANSFER_TOPIC, TRANSFER_SINGLE_TOPIC, TRANSFER_BATCH_TOPIC } from '../../lib/nftTransfers'
+import { STORED_NFT_TRANSFERS_OF_CONTRACTS } from '../../lib/nftTransfers'
 
 export default class ContractEventsUpdater {
   constructor ({ log = console, prismaClient: prismaClientInstance = prismaClient, nod3: nod3Connection = nod3 } = {}) {
@@ -47,12 +47,7 @@ export default class ContractEventsUpdater {
   async findNftTransferEmitters () {
     const groups = await this.prismaClient.event.groupBy({
       by: ['address'],
-      where: {
-        OR: [
-          { topic0: TRANSFER_TOPIC, topic3: { not: null } },
-          { topic0: { in: [TRANSFER_SINGLE_TOPIC, TRANSFER_BATCH_TOPIC] } }
-        ]
-      },
+      where: STORED_NFT_TRANSFERS_OF_CONTRACTS,
       orderBy: { address: 'asc' }
     })
 

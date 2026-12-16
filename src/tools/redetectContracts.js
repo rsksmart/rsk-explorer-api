@@ -19,7 +19,7 @@ const failedEventTopic0 = event => {
 
 export const CANDIDATE_SETS = {
   'nft-transfer-emitters': {
-    description: 'emitters of four-topic Transfer, TransferSingle and TransferBatch logs',
+    description: 'contract emitters of four-topic Transfer, TransferSingle and TransferBatch logs',
     find: updater => updater.findNftTransferEmitters(),
     interfaces: nftTokensInterfaces,
     blockingEventTopic0s: NFT_EVENT_TOPIC0S

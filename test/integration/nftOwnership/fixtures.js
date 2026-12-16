@@ -46,6 +46,8 @@ export const erc1155Batch = (contract, from, to, tokenIds, quantities) => ({
   data: defaultAbiCoder.encode(['uint256[]', 'uint256[]'], [tokenIds, quantities]),
   args: [OPERATOR, from, to, tokenIds.map(String), quantities.map(String)]
 })
+// The indexer stores a delegated account's log undecoded, and the account with no contract row
+export const fromDelegatedAccount = log => ({ ...log, kind: 'delegated', args: undefined })
 
 export const tokenStateAt = (contract, number) => ({
   contract,
@@ -62,7 +64,7 @@ export const tokenStateAt = (contract, number) => ({
 
 export const blockHashOf = (number, tag) => padTo32Bytes(`${number.toString(16)}${tag}`.padStart(8, '0') + 'b')
 
-export function blockData (number, tag, logs, { firstLogIndex = 0 } = {}) {
+export function blockData (number, tag, logs, { firstLogIndex = 0, accounts = [] } = {}) {
   const hash = blockHashOf(number, tag)
   const txHash = padTo32Bytes(`${number.toString(16)}${tag}7`)
   const timestamp = 1700000000 + number
@@ -129,7 +131,8 @@ export function blockData (number, tag, logs, { firstLogIndex = 0 } = {}) {
     receipt,
     txType: 'normal',
     txId: getEventId({ blockNumber: number, transactionIndex: 0, blockHash: hash }),
-    gasUsed: 21000
+    gasUsed: 21000,
+    authorizations: []
   }
   const events = logs.map((log, i) => {
     const logIndex = firstLogIndex + i
@@ -149,18 +152,21 @@ export function blockData (number, tag, logs, { firstLogIndex = 0 } = {}) {
       transactionIndex: 0,
       timestamp,
       txStatus: '0x1',
+      isDelegatedEmitter: log.kind === 'delegated',
       _addresses: []
     }
   })
   const allAddresses = new Set([
     SENDER,
+    ...accounts,
     ...logs.map(log => log.contract),
     ...logs.flatMap(log => log.topics.slice(1).map(topic => `0x${topic.slice(-40)}`))
   ])
+  const contracts = new Set(logs.filter(log => log.kind !== 'delegated').map(log => log.contract))
   const addresses = [...allAddresses].map(address => ({
     address,
     isNative: false,
-    type: 'account',
+    type: contracts.has(address) ? 'contract' : 'account',
     name: null,
     balance: '0x0',
     blockNumber: number

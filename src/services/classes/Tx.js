@@ -15,9 +15,11 @@ export class Tx extends BcThing {
    * @param {number} timestamp The transaction timestamp
    * @param {Object} options The options object
    * @param {Addresses} options.addresses The Addresses instance
+   * @param {Object[]} options.authorizations This transaction's authorization rows
+   * @param {Set<string>} options.blockAuthorities The authorities recovered from the block's tuples whose code at the block end is empty or a delegation
    */
-  constructor (hash, timestamp, { addresses, txData, blockTrace, blockData, traceData, nod3, initConfig, notTrace, receipt, log } = {}) {
-    if (!hash || !timestamp) throw new Error(`Tx, missing arguments`)
+  constructor (hash, timestamp, { addresses, txData, blockTrace, blockData, traceData, nod3, initConfig, notTrace, receipt, log, authorizations, blockAuthorities } = {}) {
+    if (!hash || !timestamp || !authorizations || !blockAuthorities) throw new Error(`Tx, missing arguments`)
     super({ nod3, initConfig, log })
     if (!this.isTxOrBlockHash(hash)) throw new Error(`Tx, ${hash} is not a tx hash`)
     this.hash = hash
@@ -26,6 +28,8 @@ export class Tx extends BcThing {
     this.receipt = receipt
     this.toAddress = undefined
     this.blockData = blockData
+    this.authorizations = authorizations
+    this.blockAuthorities = blockAuthorities
     if (blockTrace) traceData = getTraceDataFromBlock(hash, blockTrace)
     addresses = addresses || new Addresses({ nod3, initConfig })
     this.addresses = addresses
@@ -46,13 +50,14 @@ export class Tx extends BcThing {
       let addressOptions = this.addressOptions()
       await this.setToAddress(tx)
       this.addresses.add(tx.from, addressOptions)
+      tx.authorizations = this.authorizations
 
       // scrape contract addresses created by EOAs
       let { contractAddress } = tx.receipt
       if (contractAddress) this.addresses.add(contractAddress, addressOptions)
 
-      tx = this.txFormat(tx)
       let { events, contracts } = await this.decodeLogsAndAddresses(tx, addressOptions)
+      tx = this.txFormat(tx, events)
       let { logs } = tx.receipt
       if (logs.length !== events.length) {
         throw new Error(`Error decoding events ${hash}`)
@@ -75,11 +80,10 @@ export class Tx extends BcThing {
         let traceData = await this.trace.fetch()
         let { internalTransactions, addresses, suicides } = await this.trace.getInternalTransactionsData()
         addresses.forEach(address => this.addresses.add(address, addressOptions))
-        suicides.forEach(itx => {
-          let { action } = itx
-          let Addr = this.addresses.add(action.address)
-          Addr.suicide(itx)
-        })
+        for (const itx of suicides) {
+          const Addr = this.addresses.add(itx.action.address)
+          if (!await this.isDelegatedInBlock(Addr)) Addr.suicide(itx)
+        }
         this.setData({ trace: traceData, internalTransactions, suicides })
       }
       this.setData({ tx })
@@ -149,11 +153,15 @@ export class Tx extends BcThing {
   getTxReceipt (txHash) {
     return this.nod3.eth.getTransactionReceipt(txHash)
   }
-  txFormat (tx) {
+
+  txFormat (tx, events) {
     let type = txTypes.default
     const receipt = tx.receipt || {}
     let { toAddress } = this
-    if (toAddress && toAddress.isContract()) type = txTypes.call
+    // a log the recipient emitted as a delegated account proves its delegate's code ran in this tx
+    const recipientIsDelegated = !!toAddress && (toAddress.isDelegated() ||
+      events.some(event => event.isDelegatedEmitter && event.address === toAddress.address))
+    if (toAddress && (toAddress.isContract() || recipientIsDelegated)) type = txTypes.call
     let nativeType = txTypes[getNativeContractName(tx.to)]
     if (nativeType) type = nativeType
     if (this.isAddress(receipt.contractAddress)) type = txTypes.contract
@@ -167,6 +175,14 @@ export class Tx extends BcThing {
     tx.datetime = timestampDate // date and time
 
     return tx
+  }
+
+  // RSKIP-545 with RSKIP-701: SELFDESTRUCT run by a delegated account moves its balance and keeps the account.
+  // An authority of a tuple in this block counts too: a revocation later in the block leaves no code at its end.
+  async isDelegatedInBlock (Addr) {
+    if (this.blockAuthorities.has(Addr.address)) return true
+    await Addr.getCode()
+    return Addr.isDelegated()
   }
 
   isTxData (data) {
@@ -189,21 +205,13 @@ export class Tx extends BcThing {
         events[index] = null
         let log = logs[index]
         let { address } = log
-        let Addr = this.addresses.add(address, addressOptions)
-        let contract = await Addr.getContract()
+        const emitter = await logEmitter(this.addresses, address, addressOptions.block)
+        const contract = await emitter.getContract()
 
-        /* When a contract logs an event in the same block that self-destructs,
-          the contract has no code in that block.
-        */
-        if (!contract) {
-          let { block } = addressOptions
-          let { number } = block
-          let newAddress = this.addresses.createAddress(address, { block: number - 1 })
-          contract = await newAddress.getContract()
-          newAddress = undefined
-        }
-
-        if (!contract) {
+        if (emitter.isDelegated()) {
+          events[index] = formatEvent(log, tx)
+          events[index].isDelegatedEmitter = true
+        } else if (!contract) {
           this.log.error(`Missing contract for: ${address}`)
           this.log.trace(JSON.stringify(log))
           // add log as event
@@ -230,6 +238,18 @@ export class Tx extends BcThing {
       return Promise.reject(err)
     }
   }
+}
+
+// The emitter of a log in the block, with the code that tells how to read the log.
+// A contract that logs an event in the block it self-destructs has no code at the block end;
+// likewise, an account whose delegation is cleared in the block holds delegation code only before it.
+export async function logEmitter (addresses, address, block) {
+  const atBlock = addresses.add(address, { block })
+  await atBlock.getCode()
+  if (atBlock.isNative || atBlock.isContract() || atBlock.isDelegated()) return atBlock
+  const beforeBlock = addresses.createAddress(address, { block: block.number - 1 })
+  await beforeBlock.getCode()
+  return beforeBlock
 }
 
 export function createTxObject (tx, { timestamp, receipt }) {
