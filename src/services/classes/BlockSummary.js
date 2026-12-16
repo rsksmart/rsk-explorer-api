@@ -1,5 +1,5 @@
 import { BcThing } from './BcThing'
-import Tx from './Tx'
+import Tx, { logEmitter } from './Tx'
 import { fetchAuthorizations } from './BlockAuthorizations'
 import BlockTrace from './BlockTrace'
 import { BlockAddresses } from './BlockAddresses'
@@ -35,8 +35,10 @@ export class BlockSummary extends BcThing {
       if (!skipDb) {
         let dbData = await this.getBlockSummaryFromDb(hash)
         if (dbData && dbData.data) {
+          const { nod3, initConfig, replace } = this
           const transactions = await withStoredAuthorizations(dbData.data)
-          this.setData({ ...dbData.data, transactions })
+          const events = await withDelegatedEmitters(dbData.data, new BlockAddresses(blockData, { nod3, initConfig, replace }))
+          this.setData({ ...dbData.data, transactions, events })
           this.fetched = true
           return this.getData()
         }
@@ -176,6 +178,17 @@ async function withStoredAuthorizations ({ transactions }) {
   const rows = await txRepository.findAuthorizations(transactions.map(tx => tx.hash))
   const rowsByTx = Map.groupBy(rows, row => row.transactionHash)
   return transactions.map(tx => ({ ...tx, authorizations: rowsByTx.get(tx.hash) || [] }))
+}
+
+// A stored summary holds its events without the delegated emitter mark, which a delegated account's undecoded log carries
+async function withDelegatedEmitters ({ events }, addresses) {
+  const undecodedEmitters = new Set(events.filter(event => !event.event).map(event => event.address))
+  const delegatedEmitters = new Set()
+  for (const address of undecodedEmitters) {
+    const emitter = await logEmitter(addresses, address, addresses.block)
+    if (emitter.isDelegated()) delegatedEmitters.add(address)
+  }
+  return events.map(event => delegatedEmitters.has(event.address) ? { ...event, isDelegatedEmitter: true } : event)
 }
 
 export async function getBlock (hashOrNumber, txArr = false, nod3) {

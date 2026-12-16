@@ -83,7 +83,7 @@ describe('# BlockSummary loading a stored block', function () {
 
   it('gives each stored tx its own stored authorization rows, read once by the block\'s tx hashes', async () => {
     const storedRow = index => ({ transactionHash: hashes[1], index, blockNumber: block.number, transactionIndex: 1, authority: null, authorityCode: null, status: null })
-    sinon.stub(summaryRepository, 'findOne').resolves({ data: { block, transactions: hashes.map(hash => ({ hash })) } })
+    sinon.stub(summaryRepository, 'findOne').resolves({ data: { block, transactions: hashes.map(hash => ({ hash })), events: [] } })
     const findAuthorizations = sinon.stub(txRepository, 'findAuthorizations').resolves([storedRow(0), storedRow(1)])
     const summary = new BlockSummary(block.hash, { nod3: { eth: { getBlock: async () => ({ ...block }) } }, initConfig })
 
